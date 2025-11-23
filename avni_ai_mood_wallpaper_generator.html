@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI Mood Wallpaper Generator — Avni Cipalov</title>
+  <meta name="description" content="Designed & Developed by Avni Cipalov — Neon, aesthetic wallpapers generated in-browser." />
+  <!--
+    Project: AI Mood Wallpaper Generator
+    Author: Avni Cipalov
+    Created: 2025
+    Note: This single-file web app generates stylized wallpapers in the browser using Canvas.
+  -->
+  <style>
+    :root{
+      --bg:#04050a; --card:#0b0c10; --glow: #7c3aed;
+      --accent1: #00d4ff; --accent2: #ff4ecb; --muted:#9aa0b4;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    html,body{height:100%;margin:0;background:radial-gradient(1200px 800px at 10% 10%, rgba(124,58,237,0.08), transparent), radial-gradient(800px 500px at 90% 90%, rgba(0,212,255,0.04), transparent), var(--bg); color:#e6eef8}
+    .app{max-width:1100px;margin:36px auto;padding:28px;border-radius:16px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow: 0 10px 40px rgba(2,6,23,0.7);display:grid;grid-template-columns:380px 1fr;gap:24px}
+    header{grid-column:1/-1;display:flex;align-items:center;gap:16px}
+    .logo{width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,var(--accent1),var(--accent2));display:flex;align-items:center;justify-content:center;font-weight:700;color:#08101a;box-shadow:0 6px 30px rgba(0,0,0,0.6);}
+    h1{margin:0;font-size:20px}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:18px;border-radius:12px}
+    .controls{display:flex;flex-direction:column;gap:12px}
+    label{font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
+    .moods{display:flex;flex-wrap:wrap;gap:8px}
+    .chip{padding:8px 12px;border-radius:999px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.03);cursor:pointer;font-size:13px}
+    .chip.active{background:linear-gradient(90deg,var(--accent1),var(--accent2));color:#061018;box-shadow:0 6px 20px rgba(124,58,237,0.18);border:none}
+    select, .chip, button, input[type=range]{outline:none}
+    select, .size-select{background:transparent;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);color:inherit}
+    .styles{display:flex;flex-wrap:wrap;gap:8px}
+
+    .previewWrap{display:flex;flex-direction:column;gap:12px}
+    .canvasCard{height:640px;border-radius:12px;overflow:hidden;position:relative;border:1px solid rgba(255,255,255,0.03)}
+    canvas{width:100%;height:100%;display:block}
+    .actions{display:flex;gap:10px;align-items:center}
+    .btn{padding:10px 16px;border-radius:12px;border:none;cursor:pointer;font-weight:600}
+    .btn.generate{background:linear-gradient(90deg,var(--accent1),var(--accent2));color:#041018;box-shadow:0 8px 30px rgba(0,0,0,0.5)}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+
+    .small{font-size:12px;color:var(--muted)}
+    footer.sig{grid-column:1/-1;margin-top:12px;display:flex;justify-content:space-between;align-items:center}
+    .signature{font-size:13px;color:var(--muted)}
+
+    /* neon accent underline for titles */
+    .titleRow{display:flex;align-items:center;gap:12px}
+    .neonDot{width:10px;height:10px;border-radius:50%;background:linear-gradient(180deg,var(--accent1),var(--accent2));box-shadow:0 6px 18px rgba(0,212,255,0.12)}
+
+    /* responsive */
+    @media (max-width:980px){.app{grid-template-columns:1fr;padding:16px}.canvasCard{height:520px}}
+  </style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="AI Mood Wallpaper Generator">
+    <header>
+      <div class="logo">A</div>
+      <div>
+        <h1>AI Mood Wallpaper Generator</h1>
+        <p class="lead">Fast, neon aesthetic wallpapers — Designed &amp; Developed by <strong>Avni Cipalov</strong></p>
+      </div>
+    </header>
+
+    <aside class="panel">
+      <div class="controls">
+        <div>
+          <div class="titleRow"><div class="neonDot"></div><strong style="font-size:14px">1 — Choose a mood</strong></div>
+          <div class="moods" id="moods"></div>
+        </div>
+
+        <div>
+          <div class="titleRow" style="margin-top:6px"><div class="neonDot"></div><strong style="font-size:14px">2 — Style</strong></div>
+          <div class="styles" id="styles"></div>
+        </div>
+
+        <div>
+          <label>Resolution</label>
+          <select id="resolution" class="size-select">
+            <option value="1080x1920">1080 × 1920 (Phone)</option>
+            <option value="1920x1080">1920 × 1080 (Desktop)</option>
+            <option value="3840x2160">3840 × 2160 (4K)</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Detail (noise / texture)</label>
+          <input id="detail" type="range" min="0" max="1" step="0.01" value="0.65" />
+        </div>
+
+        <div>
+          <label>Glow intensity</label>
+          <input id="glow" type="range" min="0" max="1" step="0.01" value="0.6" />
+        </div>
+
+        <div class="small">Tip: Pick a mood and style, sonra "Generate" bas — sonrasında indir.</div>
+
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button class="btn generate" id="generateBtn">Generate Wallpaper</button>
+          <button class="btn ghost" id="regenBtn">Regenerate</button>
+        </div>
+
+      </div>
+    </aside>
+
+    <main class="panel previewWrap">
+      <div class="canvasCard" role="img" aria-label="Generated wallpaper preview">
+        <canvas id="artCanvas"></canvas>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="actions">
+          <button class="btn ghost" id="downloadBtn">Download PNG</button>
+          <button class="btn ghost" id="downloadWebp">Download WEBP</button>
+        </div>
+        <div class="small">v1.0 • Offline — no server required</div>
+      </div>
+
+    </main>
+
+    <footer class="sig">
+      <div class="signature">Designed &amp; Developed by <strong>Avni Cipalov</strong></div>
+      <div class="small">Made with ❤️ — Harmony Studio inspired</div>
+    </footer>
+  </div>
+
+  <script>
+    // --- Config & data ---
+    const moods = [
+      {id:'neon', label:'Neon', palette:[['#00d4ff','#ff4ecb'],['#7c3aed','#00d4ff']]},
+      {id:'dark', label:'Dark', palette:[['#041018','#061018'],['#0f1724','#0b1220']]},
+      {id:'calm', label:'Calm', palette:[['#a7f3d0','#60a5fa'],['#fef3c7','#bfdbfe']]},
+      {id:'sunset', label:'Sunset', palette:[['#ff7a18','#ff4ecb'],['#ffb347','#ff7a18']]},
+      {id:'space', label:'Space', palette:[['#0f0c29','#302b63'],['#24243e','#0f0c29']]},
+      {id:'pastel', label:'Pastel', palette:[['#ffd1dc','#c7ceea'],['#cfd9df','#efc3f6']]},
+      {id:'energetic', label:'Energetic', palette:[['#ff4e00','#ec9f05'],['#ff7a18','#ff4ecb']]}
+    ];
+
+    const styles = [
+      {id:'gradient', label:'Gradient'},
+      {id:'waves', label:'Waves'},
+      {id:'particles', label:'Particles'},
+      {id:'lines', label:'Lines'},
+      {id:'glass', label:'Glass'},
+      {id:'glitch', label:'Glitch'}
+    ];
+
+    // --- DOM ---
+    const moodsEl = document.getElementById('moods');
+    const stylesEl = document.getElementById('styles');
+    const canvas = document.getElementById('artCanvas');
+    const ctx = canvas.getContext('2d');
+    const generateBtn = document.getElementById('generateBtn');
+    const regenBtn = document.getElementById('regenBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const downloadWebp = document.getElementById('downloadWebp');
+    const resolution = document.getElementById('resolution');
+    const detailRange = document.getElementById('detail');
+    const glowRange = document.getElementById('glow');
+
+    // state
+    let state = {mood:'neon', style:'gradient', seed: Math.random()*1e9};
+
+    function init(){
+      moods.forEach(m=>{
+        const b = document.createElement('div'); b.className='chip'+(m.id===state.mood?' active':''); b.textContent=m.label; b.dataset.id=m.id;
+        b.addEventListener('click',()=>{document.querySelectorAll('.chip').forEach(x=>x.classList.remove('active')); b.classList.add('active'); state.mood=m.id; renderPreview();});
+        moodsEl.appendChild(b);
+      });
+      styles.forEach(s=>{
+        const b = document.createElement('div'); b.className='chip'+(s.id===state.style?' active':''); b.textContent=s.label; b.dataset.id=s.id;
+        b.addEventListener('click',()=>{document.querySelectorAll('.styles .chip').forEach(x=>x.classList.remove('active')); b.classList.add('active'); state.style=s.id; renderPreview();});
+        stylesEl.appendChild(b);
+      });
+
+      resolution.addEventListener('change',()=>setupCanvas());
+      detailRange.addEventListener('input',renderPreview);
+      glowRange.addEventListener('input',renderPreview);
+      generateBtn.addEventListener('click',()=>{state.seed = Math.random()*1e9; renderPreview(true)});
+      regenBtn.addEventListener('click',()=>{state.seed = Math.random()*1e9; renderPreview();});
+      downloadBtn.addEventListener('click',downloadPNG);
+      downloadWebp.addEventListener('click',downloadWEBP);
+
+      setupCanvas();
+      renderPreview();
+      window.addEventListener('resize', ()=>{ /* responsive only */ });
+    }
+
+    function setupCanvas(){
+      const sz = resolution.value.split('x').map(Number);
+      canvas.width = sz[0]; canvas.height = sz[1];
+      // scale canvas CSS to container
+      const card = document.querySelector('.canvasCard');
+      const ratio = card.clientWidth / canvas.width;
+      canvas.style.width = '100%'; canvas.style.height = Math.round(canvas.height * ratio) + 'px';
+    }
+
+    // --- RNG ---
+    function seededRandom(seed){
+      let t = seed%2147483647; if(t<=0) t += 2147483646;
+      return function(){ t = (t * 16807) % 2147483647; return (t-1)/2147483646; }
+    }
+
+    // Simplex-ish noise (value noise) for texture
+    function makeNoise(width, height, scale, seed){
+      const rnd = seededRandom(seed);
+      const gridX = Math.ceil(width/scale)+2, gridY = Math.ceil(height/scale)+2;
+      const grad = [];
+      for(let y=0;y<gridY;y++){ grad[y]=[]; for(let x=0;x<gridX;x++) grad[y][x]=rnd(); }
+      const data = new Float32Array(width*height);
+      for(let y=0;y<height;y++){
+        const gy = Math.floor(y/scale);
+        const fy = (y/scale)-gy;
+        const fy2 = fy*fy*(3-2*fy);
+        for(let x=0;x<width;x++){
+          const gx = Math.floor(x/scale);
+          const fx = (x/scale)-gx;
+          const fx2 = fx*fx*(3-2*fx);
+          const v00 = grad[gy][gx];
+          const v10 = grad[gy][gx+1];
+          const v01 = grad[gy+1][gx];
+          const v11 = grad[gy+1][gx+1];
+          const lerp1 = v00 + (v10-v00)*fx2;
+          const lerp2 = v01 + (v11-v01)*fx2;
+          data[y*width+x] = lerp1 + (lerp2 - lerp1)*fy2;
+        }
+      }
+      return data;
+    }
+
+    // color utils
+    function lerpColor(a,b,t){
+      // a,b hex like #rrggbb
+      const pa = parseInt(a.slice(1),16), pb = parseInt(b.slice(1),16);
+      const ra = pa>>16 & 255, ga = pa>>8 &255, ba = pa &255;
+      const rb = pb>>16 &255, gb = pb>>8 &255, bb = pb &255;
+      const r = Math.round(ra + (rb-ra)*t), g = Math.round(ga + (gb-ga)*t), bcol = Math.round(ba + (bb-ba)*t);
+      return `rgb(${r},${g},${bcol})`;
+    }
+
+    // --- Render pipeline ---
+    function renderPreview(isShowLoading){
+      if(isShowLoading){ showLoadingAnim(); }
+      const szW = canvas.width, szH = canvas.height;
+      // clear
+      ctx.clearRect(0,0,szW,szH);
+      const moodObj = moods.find(m=>m.id===state.mood) || moods[0];
+      const pal = moodObj.palette[Math.floor((state.seed)%moodObj.palette.length)];
+      const baseA = pal[0], baseB = pal[1];
+
+      // background gradient
+      const grd = ctx.createLinearGradient(0,0,szW,szH);
+      grd.addColorStop(0, baseA);
+      grd.addColorStop(1, baseB);
+      ctx.fillStyle = grd; ctx.fillRect(0,0,szW,szH);
+
+      // style layers
+      const detail = parseFloat(detailRange.value);
+      const glow = parseFloat(glowRange.value);
+      const rnd = seededRandom(state.seed);
+
+      // add texture (noise)
+      const noiseScale = Math.max(8, Math.round(200 * (1-detail)));
+      const noise = makeNoise(szW, szH, noiseScale, Math.floor(state.seed));
+      const img = ctx.getImageData(0,0,szW,szH);
+      for(let i=0;i<szW*szH;i++){
+        const v = Math.floor((noise[i]-0.5)*40*detail);
+        const idx = i*4;
+        img.data[idx] = Math.max(0, img.data[idx] + v);
+        img.data[idx+1] = Math.max(0, img.data[idx+1] + v);
+        img.data[idx+2] = Math.max(0, img.data[idx+2] + v);
+      }
+      ctx.putImageData(img,0,0);
+
+      // different style handlers
+      switch(state.style){
+        case 'gradient': drawSoftShapes(ctx, szW, szH, state.seed, glow); break;
+        case 'waves': drawWaves(ctx, szW, szH, state.seed, glow); break;
+        case 'particles': drawParticles(ctx, szW, szH, state.seed, glow); break;
+        case 'lines': drawLines(ctx, szW, szH, state.seed, glow); break;
+        case 'glass': drawGlass(ctx, szW, szH, state.seed, glow); break;
+        case 'glitch': drawGlitch(ctx, szW, szH, state.seed, glow); break;
+      }
+
+      // vignette
+      const vgrad = ctx.createRadialGradient(szW/2,szH/2,Math.min(szW,szH)*0.2, szW/2,szH/2, Math.max(szW,szH)*0.9);
+      vgrad.addColorStop(0,'rgba(0,0,0,0)'); vgrad.addColorStop(1,'rgba(0,0,0,0.25)');
+      ctx.fillStyle = vgrad; ctx.fillRect(0,0,szW,szH);
+
+      // subtle signature (inside image)
+      ctx.save(); ctx.globalAlpha=0.9; ctx.fillStyle='rgba(255,255,255,0.03)'; ctx.font='28px Inter, Arial'; ctx.textAlign='right'; ctx.fillText('Designed & Developed by Avni Cipalov', szW-24, szH-24); ctx.restore();
+
+      if(isShowLoading) setTimeout(()=>hideLoadingAnim(), 220);
+    }
+
+    function showLoadingAnim(){ generateBtn.disabled=true; generateBtn.textContent='Generating…'; }
+    function hideLoadingAnim(){ generateBtn.disabled=false; generateBtn.textContent='Generate Wallpaper'; }
+
+    // --- Style primitives ---
+    function drawSoftShapes(ctx, w, h, seed, glow){
+      const rnd = seededRandom(seed);
+      for(let i=0;i<4;i++){
+        const x = Math.floor(rnd()*w), y = Math.floor(rnd()*h);
+        const r = Math.floor(Math.max(w,h) * (0.2 + rnd()*0.5));
+        const g = ctx.createRadialGradient(x,y,0,x,y,r);
+        const c1 = randomPaletteColor(seed+i*13,0);
+        const c2 = randomPaletteColor(seed+i*17,1);
+        g.addColorStop(0, hexToRgba(c1, 0.6)); g.addColorStop(1, hexToRgba(c2,0));
+        ctx.globalCompositeOperation='lighter'; ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+      }
+      ctx.globalCompositeOperation='source-over';
+    }
+
+    function drawWaves(ctx,w,h,seed,glow){
+      const rnd = seededRandom(seed);
+      ctx.save(); ctx.globalCompositeOperation='lighter';
+      const bands = 6;
+      for(let b=0;b<bands;b++){
+        ctx.beginPath();
+        const amp = 60 + rnd()*120;
+        const freq = 0.0018 + rnd()*0.0025;
+        ctx.moveTo(0, h* (b/(bands-1)));
+        for(let x=0;x<w;x+=6){
+          const y = h*(b/(bands-1)) + Math.sin(x*freq + seed*0.0001 + b)*amp*(1 - b/(bands));
+          ctx.lineTo(x,y);
+        }
+        ctx.lineTo(w,h); ctx.lineTo(0,h); ctx.closePath();
+        const col = randomPaletteColor(seed+b*11, b%2);
+        ctx.fillStyle = hexToRgba(col, 0.12 + glow*0.2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawParticles(ctx,w,h,seed,glow){
+      const rnd = seededRandom(seed);
+      const count = Math.floor(220 * (0.4 + glow));
+      ctx.save(); ctx.globalCompositeOperation='lighter';
+      for(let i=0;i<count;i++){
+        const x = Math.floor(rnd()*w), y = Math.floor(rnd()*h);
+        const r = 1 + rnd()*4;
+        ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
+        ctx.fillStyle = hexToRgba(randomPaletteColor(seed + i*3, i%2), 0.12 + rnd()*0.3);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawLines(ctx,w,h,seed,glow){
+      const rnd = seededRandom(seed);
+      ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.lineWidth=2;
+      const rows = 18;
+      for(let r=0;r<rows;r++){
+        ctx.beginPath();
+        const y = Math.floor((r+0.5)/rows * h);
+        for(let x=0;x<w;x+=20){ ctx.lineTo(x, y + Math.sin((x*0.01)+r + seed*0.00001)*20); }
+        const col = randomPaletteColor(seed + r*7, r%2);
+        ctx.strokeStyle = hexToRgba(col, 0.12 + glow*0.3);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawGlass(ctx,w,h,seed,glow){
+      // frosted blobs
+      drawSoftShapes(ctx,w,h,seed,glow);
+      // glass lines
+      ctx.save(); ctx.globalCompositeOperation='overlay'; ctx.fillStyle='rgba(255,255,255,0.02)'; ctx.fillRect(0,0,w,h);
+      for(let i=0;i<6;i++){ ctx.fillStyle='rgba(255,255,255,0.02)'; ctx.fillRect(w* (i/6), 0, Math.max(60,w*0.04), h); }
+      ctx.restore();
+    }
+
+    function drawGlitch(ctx,w,h,seed,glow){
+      const rnd = seededRandom(seed);
+      // copy small slices offset
+      const img = ctx.getImageData(0,0,w,h);
+      const tmp = ctx.createImageData(w,h);
+      tmp.data.set(img.data);
+      const slices = 12;
+      for(let s=0;s<slices;s++){
+        const y = Math.floor(rnd()*h), hh = Math.floor(6 + rnd()*60);
+        const off = Math.floor((rnd()-0.5)*40*glow);
+        ctx.putImageData(tmp, off, 0, 0, y, w, hh);
+      }
+      // rgb split
+      ctx.globalCompositeOperation='lighter';
+      ctx.putImageData(img, 0,0);
+    }
+
+    // utils
+    function randomPaletteColor(seed, idx){
+      const m = moods.find(m=>m.id===state.mood) || moods[0];
+      const p = m.palette[(idx)%m.palette.length];
+      return p[Math.floor(idx % p.length)];
+    }
+    function hexToRgba(hex, a){
+      const v = parseInt(hex.slice(1),16); const r=v>>16 &255, g=v>>8 &255, b=v &255; return `rgba(${r},${g},${b},${a})`;
+    }
+
+    // download helpers
+    function downloadPNG(){
+      const link = document.createElement('a'); link.download = `avni_wallpaper_${state.mood}_${Date.now()}.png`;
+      canvas.toBlob((b)=>{ link.href = URL.createObjectURL(b); link.click(); URL.revokeObjectURL(link.href); }, 'image/png');
+    }
+    function downloadWEBP(){
+      const link = document.createElement('a'); link.download = `avni_wallpaper_${state.mood}_${Date.now()}.webp`;
+      canvas.toBlob((b)=>{ link.href = URL.createObjectURL(b); link.click(); URL.revokeObjectURL(link.href); }, 'image/webp');
+    }
+
+    // initial run
+    init();
+  </script>
+</body>
+</html>
